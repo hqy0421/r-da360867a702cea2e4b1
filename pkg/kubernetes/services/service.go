@@ -25,6 +25,12 @@ func CalculateUsageFromServices(svcs []corev1.Service, resourceName corev1.Resou
 				count++
 			}
 		}
+	default:
+		// Per-LoadBalancerClass quotas (services.loadbalancers.<class> and
+		// equivalent qualified spellings). Unrecognized names stay at zero.
+		if q, ok := calculateLoadBalancerClassUsage(svcs, resourceName); ok {
+			return q
+		}
 	}
 
 	return *resource.NewQuantity(count, resource.DecimalSI)

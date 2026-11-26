@@ -10,7 +10,9 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	quotav1alpha1 "github.com/powerhome/pac-quota-controller/api/v1alpha1"
 	"github.com/powerhome/pac-quota-controller/pkg/kubernetes/quota"
+	"github.com/powerhome/pac-quota-controller/pkg/kubernetes/services"
 	"github.com/powerhome/pac-quota-controller/pkg/kubernetes/usage"
 )
 
@@ -95,8 +97,19 @@ func (h *ServiceWebhook) validateOperation(
 		if already[r] {
 			continue
 		}
-		if err := validateCRQStatusUsage(crq, r, oneQuantity, h.logger, correlationID); err != nil {
-			return nil, fmt.Errorf("ClusterResourceQuota service count validation failed for %s: %w", r, err)
+		// A class charge may be written under several equivalent resource-name
+		// spellings; validate every supported spelling plus any key declared in
+		// spec.hard that denotes the same class. Spellings absent from spec.hard
+		// are no-ops inside validateCRQStatusUsage.
+		for _, checkName := range quotaResourceCheckNames(crq, r) {
+			if err := validateCRQStatusUsage(crq, checkName, oneQuantity, h.logger, correlationID); err != nil {
+				if class, ok := usage.ParseLoadBalancerClassResourceName(r); ok {
+					return nil, fmt.Errorf(
+						"ClusterResourceQuota LoadBalancerClass '%s' service count validation failed for %s: %w",
+						class, checkName, err)
+				}
+				return nil, fmt.Errorf("ClusterResourceQuota service count validation failed for %s: %w", r, err)
+			}
 		}
 	}
 
@@ -104,11 +117,52 @@ func (h *ServiceWebhook) validateOperation(
 	return nil, nil
 }
 
+// quotaResourceCheckNames returns the concrete spec.hard resource names to
+// validate for a charge. Per-LoadBalancerClass charges expand to every
+// supported naming spelling and to any spec.hard key denoting the same class,
+// so quotas authored under an equivalent convention are enforced. Other
+// resources validate under their own name.
+func quotaResourceCheckNames(
+	crq *quotav1alpha1.ClusterResourceQuota,
+	r corev1.ResourceName,
+) []corev1.ResourceName {
+	class, ok := usage.ParseLoadBalancerClassResourceName(r)
+	if !ok {
+		return []corev1.ResourceName{r}
+	}
+
+	names := usage.LoadBalancerClassResourceAliases(class)
+	seen := map[corev1.ResourceName]bool{}
+	for _, n := range names {
+		seen[n] = true
+	}
+	// Pick up any equivalent spelling literally declared in spec.hard even if
+	// it is not part of the static alias table.
+	if crq != nil {
+		for hardName := range crq.Spec.Hard {
+			if hardClass, hardOK := usage.ParseLoadBalancerClassResourceName(hardName); hardOK &&
+				hardClass == class && !seen[hardName] {
+				names = append(names, hardName)
+				seen[hardName] = true
+			}
+		}
+	}
+	if len(names) == 0 {
+		return []corev1.ResourceName{r}
+	}
+	return names
+}
+
 func serviceQuotaResources(svc *corev1.Service) []corev1.ResourceName {
 	out := []corev1.ResourceName{usage.ResourceServices}
 	switch svc.Spec.Type {
 	case corev1.ServiceTypeLoadBalancer:
 		out = append(out, usage.ResourceServicesLoadBalancers)
+		// A classed LoadBalancer occupies both its class quota and the total
+		// LoadBalancer quota; a class-less LB occupies only the total.
+		if class := services.LoadBalancerClass(svc); class != "" {
+			out = append(out, usage.LoadBalancerClassResourceName(class))
+		}
 	case corev1.ServiceTypeNodePort:
 		out = append(out, usage.ResourceServicesNodePorts)
 	}

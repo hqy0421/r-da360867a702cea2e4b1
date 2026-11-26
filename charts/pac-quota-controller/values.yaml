@@ -10,6 +10,7 @@ controllerManager:
   #   pods: "10"                                 # Pod count
   #   services: "5"                              # Service count
   #   services.loadbalancers: "2"                # Service type=LoadBalancer count
+  #   services.loadbalancers.private: "1"        # LBs with loadBalancerClass=private (also count toward the total)
   #   services.nodeports: "3"                    # Service type=NodePort count
   #   configmaps: "20"                           # ConfigMap count
   #   secrets: "15"                              # Secret count
@@ -24,6 +25,10 @@ controllerManager:
   #   ingresses.networking.k8s.io: "3"           # Ingress count
   #
   # Subtype quotas (e.g., services.loadbalancers) cannot exceed the total for the parent resource (e.g., services).
+  #
+  # Per-LoadBalancerClass limits use services.loadbalancers.<loadBalancerClass>. A classed
+  # LoadBalancer charges both its class key and services.loadbalancers; a class-less LB charges
+  # only the total. Either limit being full rejects a new occupancy.
   #
   # Custom CRDs are not supported for object count quotas.
   # imagePullSecrets:

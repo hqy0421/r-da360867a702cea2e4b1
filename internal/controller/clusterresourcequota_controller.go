@@ -395,6 +395,8 @@ func (r *ClusterResourceQuotaReconciler) classifyKindsNeeded(hard quotav1alpha1.
 			k.pods = true
 		case usage.ServiceResources[resourceName]:
 			k.services = true
+		case usage.IsLoadBalancerClassResource(resourceName):
+			k.services = true
 		case usage.PVCResources[resourceName]:
 			k.pvcs = true
 		case r.isComputeResource(resourceName):
@@ -484,6 +486,12 @@ func (r *ClusterResourceQuotaReconciler) computeNamespaceResourceUsage(
 		return services.CalculateUsageFromServices(svcs, resourceName), nil
 	}
 
+	// Per-LoadBalancerClass quotas. Parse before the generic object-count
+	// fallback so class keys are computed from the live Service list.
+	if class, ok := usage.ParseLoadBalancerClassResourceName(resourceName); ok {
+		return services.CalculateLoadBalancerClassUsageFromServices(svcs, class), nil
+	}
+
 	resourceStr := string(resourceName)
 	if class, ok := strings.CutSuffix(resourceStr, ".storageclass.storage.k8s.io/requests.storage"); ok {
 		return storage.CalculateStorageUsageFromPVCs(pvcsByClass[class], corev1.ResourceRequestsStorage), nil
@@ -511,6 +519,9 @@ func (r *ClusterResourceQuotaReconciler) aggregationStepForResource(resourceName
 	case usage.ResourceServices, usage.ResourceServicesLoadBalancers, usage.ResourceServicesNodePorts:
 		return "services"
 	default:
+		if usage.IsLoadBalancerClassResource(resourceName) {
+			return "services"
+		}
 		if r.isComputeResource(resourceName) {
 			return "compute_extended"
 		}

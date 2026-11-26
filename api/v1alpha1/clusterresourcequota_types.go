@@ -49,6 +49,9 @@ type ClusterResourceQuotaSpec struct {
 	// 'pods': '10' (Pod count)
 	// 'services': '5' (Service count)
 	// 'services.loadbalancers': '2' (Service type=LoadBalancer count)
+	// 'services.loadbalancers.private': '1' (LoadBalancer count for spec.loadBalancerClass=private;
+	// a classed LB charges both this key and services.loadbalancers, while an unset class
+	// charges only the total services.loadbalancers key)
 	// 'services.nodeports': '3' (Service type=NodePort count)
 	// 'configmaps': '20' (ConfigMap count)
 	// 'secrets': '15' (Secret count)
@@ -147,6 +150,7 @@ func (crqs *ClusterResourceQuotaStatus) GetNamespaces() []string {
 //   - pods
 //   - services
 //   - services.loadbalancers
+//   - services.loadbalancers.<loadBalancerClass> (per-class count; classed LBs also charge the total key)
 //   - services.nodeports
 //   - configmaps
 //   - secrets

@@ -30,6 +30,7 @@ You can specify object count quotas for native and extended Kubernetes resources
 - `pods`                                 (Pod count)
 - `services`                             (Service count)
 - `services.loadbalancers`               (Service type=LoadBalancer count)
+- `services.loadbalancers.<class>`       (count of LoadBalancer Services with `spec.loadBalancerClass=<class>`)
 - `services.nodeports`                   (Service type=NodePort count)
 - `configmaps`                           (ConfigMap count)
 - `secrets`                              (Secret count)
@@ -45,6 +46,12 @@ You can specify object count quotas for native and extended Kubernetes resources
 
 Subtype quotas (e.g., `services.loadbalancers`) cannot exceed the total for the parent resource (e.g., `services`).
 
+A LoadBalancer Service that sets `spec.loadBalancerClass` consumes **both** its per-class quota
+`services.loadbalancers.<loadBalancerClass>` **and** the total `services.loadbalancers` quota; a
+LoadBalancer without a class consumes only the total. Admission rejects the request when either the
+matching class limit or the total limit is full. Removing/renaming a class key from `spec.hard` stops
+enforcing it immediately, and reconciliation prunes the stale `status.used` entry.
+
 Custom CRDs are not supported for object count quotas.
 
 #### Example
@@ -55,6 +62,7 @@ spec:
     pods: "10"                                 # Pod count
     services: "5"                              # Service count
     services.loadbalancers: "2"                # Service type=LoadBalancer count
+    services.loadbalancers.private: "1"        # LBs with loadBalancerClass=private (also count toward the total)
     services.nodeports: "3"                    # Service type=NodePort count
     configmaps: "20"                           # ConfigMap count
     secrets: "15"                              # Secret count

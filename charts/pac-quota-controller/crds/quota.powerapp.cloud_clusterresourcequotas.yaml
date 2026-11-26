@@ -95,6 +95,7 @@ spec:
                   'pods': '10' (Pod count)
                   'services': '5' (Service count)
                   'services.loadbalancers': '2' (Service type=LoadBalancer count)
+                  'services.loadbalancers.private': '1' (LoadBalancer count for spec.loadBalancerClass=private; a classed LB also charges services.loadbalancers)
                   'services.nodeports': '3' (Service type=NodePort count)
                   'configmaps': '20' (ConfigMap count)
                   'secrets': '15' (Secret count)
